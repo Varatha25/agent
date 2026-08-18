@@ -8,13 +8,11 @@ import {
 } from 'lucide-react';
 
 const getApiBase = () => {
-  if (import.meta.env.VITE_API_BASE_URL) return import.meta.env.VITE_API_BASE_URL;
   const custom = localStorage.getItem('CUSTOM_API_BASE');
   if (custom) return custom;
+  if (import.meta.env.VITE_API_BASE_URL) return import.meta.env.VITE_API_BASE_URL;
   return 'http://127.0.0.1:8000';
 };
-
-const API_BASE = getApiBase();
 
 const PERSONAS = [
   {
@@ -126,16 +124,18 @@ export default function App() {
     }
   }, [inputMessage]);
 
-  const checkHealth = async () => {
+  const [apiBase, setApiBase] = useState(getApiBase);
+
+  const checkHealth = async (targetUrl = apiBase) => {
     try {
-      const r = await fetch(`${API_BASE}/health`);
+      const r = await fetch(`${targetUrl}/health`);
       setServerOnline(r.ok);
     } catch { setServerOnline(false); }
   };
 
-  const fetchTools = async () => {
+  const fetchTools = async (targetUrl = apiBase) => {
     try {
-      const r = await fetch(`${API_BASE}/api/v1/tools`);
+      const r = await fetch(`${targetUrl}/api/v1/tools`);
       if (r.ok) { const d = await r.json(); setAvailableTools(d.tools || []); }
     } catch {
       setAvailableTools([
@@ -149,11 +149,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    checkHealth();
-    fetchTools();
-    const t = setInterval(checkHealth, 8000);
+    checkHealth(apiBase);
+    fetchTools(apiBase);
+    const t = setInterval(() => checkHealth(apiBase), 8000);
     return () => clearInterval(t);
-  }, []);
+  }, [apiBase]);
 
   const createNewChat = () => {
     const s = { id: Date.now().toString(), title: 'New Conversation', messages: [], createdAt: Date.now() };
@@ -177,19 +177,21 @@ export default function App() {
 
   const handleSaveApiKey = async () => {
     const key = tempApiKey.trim();
-    const url = tempBackendUrl.trim().replace(/\/$/, '');
+    const rawUrl = tempBackendUrl.trim().replace(/\/$/, '');
     if (key) {
       setApiKey(key);
       localStorage.setItem('nexus_api_key', key);
     }
-    let urlChanged = false;
-    if (url && url !== localStorage.getItem('CUSTOM_API_BASE')) {
-      localStorage.setItem('CUSTOM_API_BASE', url);
-      urlChanged = true;
+    const targetUrl = rawUrl || apiBase;
+    if (targetUrl) {
+      localStorage.setItem('CUSTOM_API_BASE', targetUrl);
+      setApiBase(targetUrl);
+      checkHealth(targetUrl);
+      fetchTools(targetUrl);
     }
     if (key) {
       try {
-        await fetch(`${API_BASE}/api/v1/save-keys`, {
+        await fetch(`${targetUrl}/api/v1/save-keys`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(key.startsWith('sk-') ? { openai_key: key } : { gemini_key: key })
         });
@@ -199,7 +201,6 @@ export default function App() {
     setTimeout(() => { 
       setKeySaved(false); 
       setSettingsModalOpen(false); 
-      if (urlChanged) window.location.reload();
     }, 1200);
   };
 
@@ -218,7 +219,7 @@ export default function App() {
     const t0 = Date.now();
 
     try {
-      const res = await fetch(`${API_BASE}/api/v1/chat`, {
+      const res = await fetch(`${apiBase}/api/v1/chat`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, persona: activePersonaId, model: 'gemini-2.0-flash', deep_reasoning: deepReasoning, api_key: apiKey || null, history: history.slice(-6).map(m => ({ role: m.role, content: m.content })) })
       });
@@ -238,12 +239,12 @@ export default function App() {
     } catch (err) {
       const isDeployed = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
       const helpMsg = isDeployed 
-        ? `To fix this on Render:\n1. Open your **Render Static Site** settings.\n2. Add Environment Variable: \`VITE_API_BASE_URL\` = \`https://your-backend.onrender.com\`.\n3. Click **Clear Cache & Deploy**.` 
+        ? `To fix this on Render:\n1. Open your **Render Static Site** settings.\n2. Add Environment Variable: \`VITE_API_BASE_URL\` = \`https://nexus-ai-backend-e0jn.onrender.com\`.\n3. Click **Clear Cache & Deploy**.` 
         : `Make sure the FastAPI server is running:\n\`\`\`bash\npython -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000\n\`\`\``;
 
       const errMsg = { 
         role: 'agent', 
-        content: `**Connection Error**\n\nCould not reach backend API at \`${API_BASE}\`.\n\n*${err.message}*\n\n${helpMsg}`, 
+        content: `**Connection Error**\n\nCould not reach backend API at \`${apiBase}\`.\n\n*${err.message}*\n\n${helpMsg}`, 
         thought_process: [], 
         tools_used: [], 
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
@@ -626,7 +627,7 @@ export default function App() {
                 onChange={e => setTempBackendUrl(e.target.value)}
               />
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                Current API Endpoint: <code style={{ color: 'var(--accent-primary)' }}>{API_BASE}</code>
+                Current API Endpoint: <code style={{ color: 'var(--accent-primary)' }}>{apiBase}</code>
               </div>
             </div>
 
