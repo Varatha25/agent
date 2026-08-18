@@ -7,7 +7,14 @@ import {
   Eye, EyeOff, Volume2, VolumeX, Download
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+const getApiBase = () => {
+  if (import.meta.env.VITE_API_BASE_URL) return import.meta.env.VITE_API_BASE_URL;
+  const custom = localStorage.getItem('CUSTOM_API_BASE');
+  if (custom) return custom;
+  return 'http://127.0.0.1:8000';
+};
+
+const API_BASE = getApiBase();
 
 const PERSONAS = [
   {
@@ -73,6 +80,7 @@ export default function App() {
   const [expandedThoughts, setExpandedThoughts] = useState({});
   const [apiKey, setApiKey] = useState(() => localStorage.getItem('nexus_api_key') || '');
   const [tempApiKey, setTempApiKey] = useState('');
+  const [tempBackendUrl, setTempBackendUrl] = useState(() => localStorage.getItem('CUSTOM_API_BASE') || '');
   const [showKey, setShowKey] = useState(false);
   const [keySaved, setKeySaved] = useState(false);
   const [lastLatency, setLastLatency] = useState(null);
@@ -169,16 +177,30 @@ export default function App() {
 
   const handleSaveApiKey = async () => {
     const key = tempApiKey.trim();
-    setApiKey(key);
-    localStorage.setItem('nexus_api_key', key);
-    try {
-      await fetch(`${API_BASE}/api/v1/save-keys`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(key.startsWith('sk-') ? { openai_key: key } : { gemini_key: key })
-      });
-    } catch {}
+    const url = tempBackendUrl.trim().replace(/\/$/, '');
+    if (key) {
+      setApiKey(key);
+      localStorage.setItem('nexus_api_key', key);
+    }
+    let urlChanged = false;
+    if (url && url !== localStorage.getItem('CUSTOM_API_BASE')) {
+      localStorage.setItem('CUSTOM_API_BASE', url);
+      urlChanged = true;
+    }
+    if (key) {
+      try {
+        await fetch(`${API_BASE}/api/v1/save-keys`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(key.startsWith('sk-') ? { openai_key: key } : { gemini_key: key })
+        });
+      } catch {}
+    }
     setKeySaved(true);
-    setTimeout(() => { setKeySaved(false); setSettingsModalOpen(false); }, 1500);
+    setTimeout(() => { 
+      setKeySaved(false); 
+      setSettingsModalOpen(false); 
+      if (urlChanged) window.location.reload();
+    }, 1200);
   };
 
   const handleSendMessage = async (text = null) => {
@@ -214,7 +236,18 @@ export default function App() {
       setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...history, agentMsg] } : s));
       setServerOnline(true);
     } catch (err) {
-      const errMsg = { role: 'agent', content: `**Connection Error**\n\nCould not reach backend at \`${API_BASE}\`.\n\n*${err.message}*\n\nMake sure the FastAPI server is running:\n\`\`\`bash\npython -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000\n\`\`\``, thought_process: [], tools_used: [], timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+      const isDeployed = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+      const helpMsg = isDeployed 
+        ? `To fix this on Render:\n1. Open your **Render Static Site** settings.\n2. Add Environment Variable: \`VITE_API_BASE_URL\` = \`https://your-backend.onrender.com\`.\n3. Click **Clear Cache & Deploy**.` 
+        : `Make sure the FastAPI server is running:\n\`\`\`bash\npython -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000\n\`\`\``;
+
+      const errMsg = { 
+        role: 'agent', 
+        content: `**Connection Error**\n\nCould not reach backend API at \`${API_BASE}\`.\n\n*${err.message}*\n\n${helpMsg}`, 
+        thought_process: [], 
+        tools_used: [], 
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+      };
       setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...history, errMsg] } : s));
       setServerOnline(false);
     } finally { setLoading(false); }
@@ -581,6 +614,20 @@ export default function App() {
 
             <div className={`key-status ${serverOnline ? 'ok' : 'err'}`}>
               {serverOnline ? <><ShieldCheck size={14} /> Gemini 3.7 Flash · Live &amp; Connected</> : <><X size={14} /> Backend Offline — Start FastAPI server</>}
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Backend Service URL (Render / Localhost)</label>
+              <input
+                type="text"
+                className="form-input"
+                placeholder="https://nexus-ai-backend.onrender.com"
+                value={tempBackendUrl}
+                onChange={e => setTempBackendUrl(e.target.value)}
+              />
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                Current API Endpoint: <code style={{ color: 'var(--accent-primary)' }}>{API_BASE}</code>
+              </div>
             </div>
 
             <div className="form-group">
