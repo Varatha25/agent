@@ -1,25 +1,20 @@
-# Node / Frontend
+# Environment variables
+.env
+.env.local
+
+# Node modules & build outputs
 node_modules/
 frontend/node_modules/
-dist/
 frontend/dist/
-.vite/
+dist/
 
-# Python / Backend
+# Python cache & venv
 __pycache__/
-*.py[cod]
-*$py.class
-.venv/
-env/
+*.pyc
 venv/
-ENV/
+.venv/
+backend/app/__pycache__/
 
-# Environment Variables & Logs
-.env
-*.log
-
-# OS / Editor
+# OS files
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/

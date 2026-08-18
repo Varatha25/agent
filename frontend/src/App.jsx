@@ -7,12 +7,12 @@ import {
   Eye, EyeOff, Volume2, VolumeX, Download
 } from 'lucide-react';
 
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 
 const PERSONAS = [
   {
     id: 'general', name: 'Nexus Core', role: 'Autonomous Assistant',
-    icon: Bot, color: '#38bdf8',
+    icon: Bot, color: '#C9933A',
     starters: [
       { title: 'Explain AI Agents', text: 'Explain how autonomous AI Agents work in Tamil and English with simple examples.' },
       { title: 'Plan an App', text: 'Create a step-by-step roadmap to build an AI SaaS application with React and FastAPI.' }
