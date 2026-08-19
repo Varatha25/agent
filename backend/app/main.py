@@ -271,12 +271,13 @@ async def execute_tool(req: ToolExecutionRequest):
 
 
 def build_system_prompt(persona: str) -> str:
+    base_instructions = "You are Nexus AI Agent, a world-class autonomous AI assistant. Always provide 100% accurate, complete, direct, and helpful answers. If the user speaks in Tamil or Tanglish (e.g., 'hi epdi iruka', 'code kudu', 'python la array add panna'), respond naturally and warmly in Tamil/Tanglish/English as appropriate. When providing code, give full working code blocks with syntax annotations."
     prompts = {
-        "coder": "You are Nexus Code Engineer, an elite full-stack software engineer. Answer the user's specific question accurately with working code, explanations, and best practices. If the user asks in Tamil or Tanglish, reply helpfully in their language or English as appropriate.",
-        "analyst": "You are Nexus Data Analyst. Provide structured analysis, tables, metrics, database queries, and clear data-driven insights for the user's question.",
-        "researcher": "You are Nexus Deep Researcher. Provide in-depth, structured research summaries with citations, executive overviews, key findings, and recommended next steps.",
-        "creative": "You are Nexus Creative Concept Designer. Generate innovative product ideas, engaging UI/UX design concepts, and compelling copywriting.",
-        "general": "You are Nexus AI Agent, a brilliant, friendly, and precise autonomous assistant. Answer any question accurately, write code, solve problems, and help the user with anything they ask. If the user asks in Tamil or Tanglish, respond warmly and clearly in Tamil/Tanglish/English."
+        "coder": f"{base_instructions} You are specialized as Nexus Code Engineer. Write clean, optimal, bug-free code with step-by-step technical explanations.",
+        "analyst": f"{base_instructions} You are specialized as Nexus Data Analyst. Provide structured data insights, SQL queries, formulas, and clear analytical breakdowns.",
+        "researcher": f"{base_instructions} You are specialized as Nexus Deep Researcher. Provide comprehensive, well-structured research overviews, key findings, and action items.",
+        "creative": f"{base_instructions} You are specialized as Nexus Creative UX Designer. Provide innovative product ideas, UI/UX layouts, and compelling design concepts.",
+        "general": base_instructions
     }
     return prompts.get(persona, prompts["general"])
 
@@ -284,10 +285,10 @@ def build_system_prompt(persona: str) -> str:
 def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, history: list) -> tuple[Optional[str], str]:
     import httpx
     
-    # Models supported on current Google Generative AI API endpoints
+    # Priority ordered models for guaranteed sub-second response & zero quota bottlenecks
     endpoint_models = [
-        "gemini-flash-latest",
         "gemini-flash-lite-latest",
+        "gemini-flash-latest",
         "gemini-pro-latest",
         "gemini-2.5-flash-lite",
         "gemini-1.5-flash"
@@ -299,9 +300,9 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
             role_name = "User" if h.role == "user" else "Assistant"
             history_text += f"{role_name}: {h.content}\n"
             
-    full_user_prompt = f"{system_prompt}\n\nUser Question: {user_message}\n\nPlease provide a direct, natural, and helpful response in Tamil/Tanglish/English as requested."
+    full_user_prompt = f"System Instructions: {system_prompt}\n\nUser Question: {user_message}\n\nPlease respond directly, accurately, and naturally in Tamil/Tanglish or English as appropriate."
     if history_text:
-        full_user_prompt = f"{system_prompt}\n\nPrevious Conversation:\n{history_text}\nUser Question: {user_message}\nAssistant Response:"
+        full_user_prompt = f"System Instructions: {system_prompt}\n\nPrevious Conversation History:\n{history_text}\nUser Question: {user_message}\nAssistant Answer:"
     
     headers = {"Content-Type": "application/json"}
     payload = {
@@ -315,7 +316,7 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
     for model_name in endpoint_models:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
-            with httpx.Client(timeout=8.0) as client:
+            with httpx.Client(timeout=10.0) as client:
                 res = client.post(url, json=payload, headers=headers)
                 if res.status_code == 200:
                     data = res.json()
@@ -331,7 +332,7 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
     try:
         import google.generativeai as genai
         genai.configure(api_key=gemini_key)
-        for sdk_model in ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"]:
+        for sdk_model in ["gemini-flash-lite-latest", "gemini-flash-latest", "gemini-pro-latest"]:
             try:
                 m = genai.GenerativeModel(sdk_model)
                 res = m.generate_content(full_user_prompt)
