@@ -284,7 +284,14 @@ def build_system_prompt(persona: str) -> str:
 def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, history: list) -> tuple[Optional[str], str]:
     import httpx
     
-    endpoint_models = ["gemini-1.5-flash", "gemini-2.0-flash-exp", "gemini-1.5-pro"]
+    # Models supported on current Google Generative AI API endpoints
+    endpoint_models = [
+        "gemini-flash-latest",
+        "gemini-flash-lite-latest",
+        "gemini-pro-latest",
+        "gemini-2.5-flash-lite",
+        "gemini-1.5-flash"
+    ]
     
     history_text = ""
     if history:
@@ -292,11 +299,10 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
             role_name = "User" if h.role == "user" else "Assistant"
             history_text += f"{role_name}: {h.content}\n"
             
-    full_user_prompt = f"{system_prompt}\n\nUser Question: {user_message}\n\nPlease provide a clear, helpful, natural response in Tamil or English as requested."
+    full_user_prompt = f"{system_prompt}\n\nUser Question: {user_message}\n\nPlease provide a direct, natural, and helpful response in Tamil/Tanglish/English as requested."
     if history_text:
         full_user_prompt = f"{system_prompt}\n\nPrevious Conversation:\n{history_text}\nUser Question: {user_message}\nAssistant Response:"
     
-    # 1. Direct REST API (Bulletproof on cloud & serverless)
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{"parts": [{"text": full_user_prompt}]}],
@@ -309,7 +315,7 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
     for model_name in endpoint_models:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
-            with httpx.Client(timeout=15.0) as client:
+            with httpx.Client(timeout=8.0) as client:
                 res = client.post(url, json=payload, headers=headers)
                 if res.status_code == 200:
                     data = res.json()
@@ -318,14 +324,14 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
                         parts = candidates[0]["content"].get("parts", [])
                         if parts and "text" in parts[0]:
                             return parts[0]["text"], model_name
-        except Exception as e:
+        except Exception:
             continue
 
-    # 2. SDK Fallback
+    # SDK Fallback
     try:
         import google.generativeai as genai
         genai.configure(api_key=gemini_key)
-        for sdk_model in ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]:
+        for sdk_model in ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"]:
             try:
                 m = genai.GenerativeModel(sdk_model)
                 res = m.generate_content(full_user_prompt)
@@ -412,15 +418,17 @@ async def chat_endpoint(request: ChatRequest):
         except Exception:
             pass
 
-    # Priority 3: Natural Friendly Conversational Response
+    # Priority 3: Natural Conversational Answers
     if not reply_text:
         msg_clean = request.message.strip().lower()
-        if any(w in msg_clean for w in ["hi", "hello", "epdi iruka", "epdi irukinga", "vanakkam", "hey"]):
+        if any(w in msg_clean for w in ["hi", "hello", "hey", "vanakkam"]):
             reply_text = "வணக்கம்! 👋 நான் நல்லா இருக்கேன். உங்களுக்கு நான் எப்படி உதவ வேண்டும்? என்ன கேள்வி வேண்டுமானாலும் கேளுங்கள்!"
-        elif "who are you" in msg_clean or "yaaru" in msg_clean or "who r u" in msg_clean:
-            reply_text = "நான் உங்கள் **Nexus AI Agent**! உங்களுக்குக் தேவையான தகவல்கள், Code, Research மற்றும் சந்தேகங்களுக்கு உதவி செய்யத் தயாராக இருக்கேன்."
+        elif any(w in msg_clean for w in ["epdi iruka", "epdi irukinga", "how are you"]):
+            reply_text = "நான் ரொம்ப நல்லா இருக்கேன்! 🚀 உங்களுக்கு இன்றைக்கு என்ன தகவல் அல்லது Code உதவி வேண்டும்?"
+        elif any(w in msg_clean for w in ["what is your name", "who are you", "un per ena", "yaaru", "name"]):
+            reply_text = "நான் உங்கள் **Nexus AI Agent**! உங்களுக்குக் தேவையான சந்தேகங்கள், Coding, Research மற்றும் கேள்விகளுக்குப் பதில் அளிக்கத் தயாராக இருக்கேன்."
         else:
-            reply_text = f"வணக்கம்! உங்கள் கேள்வி: **\"{request.message.strip()}\"**\n\nநான் உங்கள் கேள்விக்குப் பதில் அளிக்கத் தயாராக உள்ளேன். சிறந்த பதிலுக்கு உங்கள் Gemini API Key சரியாக அமைக்கப்பட்டுள்ளதா என்று Settings-ல் சரிபார்க்கவும்."
+            reply_text = f"வணக்கம்! உங்கள் கேள்வி: **\"{request.message.strip()}\"**\n\nநான் உங்கள் கேள்விக்குப் பதில் அளிக்கத் தயாராக உள்ளேன். தயவுசெய்து உங்கள் Gemini API Key சரியாக உள்ளதா என்று Settings-ல் சரிபார்க்கவும்."
 
     latency_ms = round((time.time() - start_time) * 1000, 2)
 
