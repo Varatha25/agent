@@ -282,7 +282,8 @@ def build_system_prompt(persona: str) -> str:
 
 
 def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, history: list) -> tuple[Optional[str], str]:
-    models_to_try = ["gemini-3.7-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-pro-latest"]
+    # Use official high-speed Gemini models for sub-second responses
+    models_to_try = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
     
     import google.generativeai as genai
     genai.configure(api_key=gemini_key)
@@ -292,12 +293,18 @@ def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, 
         for h in history[-4:]:
             history_text += f"{h.role.capitalize()}: {h.content}\n"
             
-    full_prompt = f"System Instructions: {system_prompt}\n\n{history_text}User Question: {user_message}\nAssistant Answer:"
+    full_prompt = f"System Instructions: Be concise, clear, and direct. {system_prompt}\n\n{history_text}User Question: {user_message}\nAssistant Answer:"
+    
+    generation_config = {
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "max_output_tokens": 1500,
+    }
     
     last_err = ""
     for model_name in models_to_try:
         try:
-            m = genai.GenerativeModel(model_name)
+            m = genai.GenerativeModel(model_name=model_name, generation_config=generation_config)
             res = m.generate_content(full_prompt)
             if res and res.text:
                 return res.text, model_name
