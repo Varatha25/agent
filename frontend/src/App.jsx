@@ -4,7 +4,7 @@ import {
   Palette, Terminal, Cpu, Sun, Moon, Trash2, Copy, Check,
   ChevronDown, ChevronUp, Sliders, ShieldCheck, Zap, Globe,
   Database, Brain, FileText, Menu, X, Settings, Key,
-  Eye, EyeOff, Volume2, VolumeX, Download, LogIn, LogOut, Edit3, Mail, Calendar, Shield
+  Eye, EyeOff, Volume2, VolumeX, Download, LogIn, LogOut, Edit3, Mail, Calendar, Shield, Users, ShieldAlert, Activity, Lock
 } from 'lucide-react';
 
 const getApiBase = () => {
@@ -62,6 +62,76 @@ const PERSONAS = [
 
 const TOOL_ICONS = { Globe, Code, Database, Brain, FileText, Cpu };
 
+const INITIAL_DEMO_USERS = [
+  {
+    id: 'admin_root',
+    name: 'System Admin',
+    email: 'admin@nexus.ai',
+    role: 'admin',
+    jobTitle: 'Super Administrator',
+    bio: 'System Administrator with full access to user chat logs, system status & analytics.',
+    avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=AdminRoot',
+    joinedDate: 'Aug 2026',
+    lastActive: 'Just now'
+  },
+  {
+    id: 'user_varatha',
+    name: 'Varatha',
+    email: 'varatha@nexus.ai',
+    role: 'user',
+    jobTitle: 'Frontend Engineer',
+    bio: 'Building AI Agent applications with React & Render.',
+    avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=Varatha',
+    joinedDate: 'Aug 2026',
+    lastActive: '5 mins ago'
+  },
+  {
+    id: 'user_divya',
+    name: 'Divya',
+    email: 'divya@nexus.ai',
+    role: 'user',
+    jobTitle: 'Full-Stack Developer',
+    bio: 'Exploring Gemini 3.7 Flash autonomous reasoning.',
+    avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=Divya',
+    joinedDate: 'Aug 2026',
+    lastActive: '12 mins ago'
+  }
+];
+
+const INITIAL_USER_CHATS = {
+  'user_varatha': [
+    {
+      id: 'chat_v1',
+      title: 'Python Array Methods',
+      createdAt: Date.now() - 3600000,
+      messages: [
+        { role: 'user', content: 'python la array list epdi add pandrathu', timestamp: '11:20 AM' },
+        { role: 'agent', content: 'Python-la list-la items add panna 3 main methods use pannalam:\n1. `append(item)` - Kadaisiyula add panna\n2. `insert(index, item)` - Specific position-la add panna\n3. `extend([items])` - Multiple elements-a add panna.', timestamp: '11:20 AM' }
+      ]
+    },
+    {
+      id: 'chat_v2',
+      title: 'Render Build Troubleshooting',
+      createdAt: Date.now() - 7200000,
+      messages: [
+        { role: 'user', content: 'render build time limit and deploy process', timestamp: '10:15 AM' },
+        { role: 'agent', content: 'Render Static Sites use `npm run build` command and publish `frontend/dist`. Build time is typically under 2 minutes.', timestamp: '10:15 AM' }
+      ]
+    }
+  ],
+  'user_divya': [
+    {
+      id: 'chat_d1',
+      title: 'FastAPI Backend Integration',
+      createdAt: Date.now() - 14400000,
+      messages: [
+        { role: 'user', content: 'what is Gemini 3.7 Flash model speed', timestamp: '09:00 AM' },
+        { role: 'agent', content: 'Google Gemini 3.7 Flash provides sub-second (under 800ms) AI reasoning across complex coding and multimodal tasks.', timestamp: '09:00 AM' }
+      ]
+    }
+  ]
+};
+
 export default function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('nexus_theme') || 'dark');
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -107,6 +177,24 @@ export default function App() {
   const [editBio, setEditBio] = useState('');
   const [editRole, setEditRole] = useState('');
   const [editAvatar, setEditAvatar] = useState('');
+
+  // Admin Console & User Store State
+  const [allUsers, setAllUsers] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_all_users');
+      return saved ? JSON.parse(saved) : INITIAL_DEMO_USERS;
+    } catch { return INITIAL_DEMO_USERS; }
+  });
+  const [allUserChats, setAllUserChats] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_all_user_chats');
+      return saved ? JSON.parse(saved) : INITIAL_USER_CHATS;
+    } catch { return INITIAL_USER_CHATS; }
+  });
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [adminTab, setAdminTab] = useState('chats'); // 'chats' | 'users' | 'analytics'
+  const [selectedAdminUserId, setSelectedAdminUserId] = useState('user_varatha');
+  const [selectedAdminChatId, setSelectedAdminChatId] = useState(null);
 
   const [sessions, setSessions] = useState(() => {
     try { return JSON.parse(localStorage.getItem('nexus_sessions') || '[]'); } catch { return []; }
@@ -201,20 +289,63 @@ export default function App() {
     }
   };
 
+  const handleAdminLogin = () => {
+    const adminUser = INITIAL_DEMO_USERS[0];
+    setCurrentUser(adminUser);
+    localStorage.setItem('nexus_user', JSON.stringify(adminUser));
+    setAuthModalOpen(false);
+    setAuthError('');
+    setAdminModalOpen(true);
+  };
+
+  const handleDemoUserLogin = (userKey) => {
+    const targetUser = INITIAL_DEMO_USERS.find(u => u.id === userKey) || INITIAL_DEMO_USERS[1];
+    setCurrentUser(targetUser);
+    localStorage.setItem('nexus_user', JSON.stringify(targetUser));
+    
+    // Load that user's chat sessions into active state if available
+    const userChats = allUserChats[targetUser.id] || [];
+    if (userChats.length > 0) {
+      setSessions(userChats);
+      setCurrentSessionId(userChats[0].id);
+    }
+    setAuthModalOpen(false);
+    setAuthError('');
+  };
+
   const handleLoginSubmit = (e) => {
     if (e) e.preventDefault();
     if (!authEmail.trim()) { setAuthError('Please enter your email address'); return; }
+    
+    // Check if logging in as Admin
+    if (authEmail.trim().toLowerCase() === 'admin@nexus.ai' || authPassword === 'admin') {
+      handleAdminLogin();
+      return;
+    }
+
     const name = authName.trim() || authEmail.split('@')[0];
     const capitalizedName = name.charAt(0).toUpperCase() + name.slice(1);
+    const userId = 'user_' + name.toLowerCase().replace(/[^a-z0-9]/g, '');
     const userObj = {
-      id: Date.now().toString(),
+      id: userId,
       name: capitalizedName,
       email: authEmail.trim(),
-      role: 'AI Developer',
+      role: 'user',
+      jobTitle: 'AI Developer',
       bio: 'Building and exploring autonomous AI agents with Nexus.',
       avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`,
-      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+      lastActive: 'Just now'
     };
+
+    // Save to all users registry
+    setAllUsers(prev => {
+      const exists = prev.some(u => u.email === userObj.email);
+      const updated = exists ? prev.map(u => u.email === userObj.email ? { ...u, ...userObj } : u) : [userObj, ...prev];
+      localStorage.setItem('nexus_all_users', JSON.stringify(updated));
+      return updated;
+    });
+
     setCurrentUser(userObj);
     localStorage.setItem('nexus_user', JSON.stringify(userObj));
     setAuthModalOpen(false);
@@ -222,19 +353,19 @@ export default function App() {
   };
 
   const handleGuestLogin = () => {
-    const guestUser = {
-      id: 'guest_user',
-      name: 'Pro Developer',
-      email: 'member@nexus-ai.com',
-      role: 'Pro Member',
-      bio: 'Full-stack AI developer working with Nexus Agent.',
-      avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=ProDeveloper',
-      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-    };
-    setCurrentUser(guestUser);
-    localStorage.setItem('nexus_user', JSON.stringify(guestUser));
-    setAuthModalOpen(false);
+    handleDemoUserLogin('user_varatha');
   };
+
+  // Sync active user chats to global Admin User Chats store
+  useEffect(() => {
+    if (currentUser && currentUser.id && sessions.length > 0) {
+      setAllUserChats(prev => {
+        const updated = { ...prev, [currentUser.id]: sessions };
+        localStorage.setItem('nexus_all_user_chats', JSON.stringify(updated));
+        return updated;
+      });
+    }
+  }, [sessions, currentUser]);
 
   const handleLogout = () => {
     setCurrentUser(null);
@@ -523,6 +654,11 @@ export default function App() {
 
         {/* Footer */}
         <div className="sidebar-footer">
+          {currentUser?.role === 'admin' && (
+            <button className="sidebar-footer-btn" onClick={() => setAdminModalOpen(true)} style={{ color: '#f59e0b', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+              <ShieldAlert size={13} /> Admin Console
+            </button>
+          )}
           <button className="sidebar-footer-btn" onClick={openProfileModal}>
             <User size={13} /> {currentUser ? currentUser.name : 'Profile'}
           </button>
@@ -559,6 +695,12 @@ export default function App() {
               <span className="status-dot" style={{ background: serverOnline ? 'var(--success)' : 'var(--danger)', boxShadow: serverOnline ? '0 0 6px var(--success)' : 'none' }} />
               {serverOnline ? 'Gemini Live' : 'Offline'}
             </div>
+
+            {currentUser?.role === 'admin' && (
+              <button className="topbar-btn" onClick={() => setAdminModalOpen(true)} title="Admin Console" style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.3)', padding: '4px 10px', borderRadius: 'var(--r-full)', fontSize: 11, fontWeight: 700 }}>
+                <ShieldAlert size={12} /> ADMIN
+              </button>
+            )}
 
             {lastLatency && (
               <div className="latency-badge" style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', background: 'var(--accent-teal-dim)', color: 'var(--accent-teal)', border: '1px solid rgba(45,212,191,0.2)', borderRadius: 'var(--r-full)', fontSize: 11, fontWeight: 700 }}>
@@ -886,7 +1028,7 @@ export default function App() {
                 <input 
                   type="email" 
                   className="form-input" 
-                  placeholder="name@example.com" 
+                  placeholder="admin@nexus.ai or name@example.com" 
                   value={authEmail} 
                   onChange={e => setAuthEmail(e.target.value)} 
                   required 
@@ -912,20 +1054,30 @@ export default function App() {
               )}
 
               <button type="submit" className="btn-primary" style={{ width: '100%', marginBottom: 12 }}>
-                {authTab === 'login' ? 'Sign In to Nexus AI' : 'Create Account'}
+                {authTab === 'login' ? 'Sign In' : 'Create Account'}
               </button>
             </form>
 
-            <div style={{ textAlign: 'center', margin: '12px 0 8px 0', fontSize: 12, color: 'var(--text-muted)' }}>OR</div>
+            <div style={{ textAlign: 'center', margin: '14px 0 10px 0', fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>Quick Access Roles</div>
 
-            <button 
-              type="button" 
-              className="sidebar-footer-btn" 
-              style={{ width: '100%', justifyContent: 'center', background: 'var(--bg-elevated)', border: '1px solid var(--border)', padding: '10px' }}
-              onClick={handleGuestLogin}
-            >
-              <Sparkles size={14} style={{ marginRight: 6, color: 'var(--accent-primary)' }} /> 1-Click Fast Guest Login
-            </button>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button 
+                type="button" 
+                className="sidebar-footer-btn" 
+                style={{ justifyContent: 'center', background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.3)', padding: '8px 10px', fontSize: 12, fontWeight: 700 }}
+                onClick={handleAdminLogin}
+              >
+                <ShieldAlert size={14} style={{ marginRight: 4 }} /> Admin Login
+              </button>
+              <button 
+                type="button" 
+                className="sidebar-footer-btn" 
+                style={{ justifyContent: 'center', background: 'var(--bg-elevated)', border: '1px solid var(--border)', padding: '8px 10px', fontSize: 12 }}
+                onClick={() => handleDemoUserLogin('user_varatha')}
+              >
+                <User size={14} style={{ marginRight: 4, color: 'var(--accent-primary)' }} /> User Login
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1034,6 +1186,183 @@ export default function App() {
                   <button type="button" className="sidebar-footer-btn" onClick={() => setEditProfileMode(false)}>Cancel</button>
                 </div>
               </form>
+            )}
+          </div>
+        </div>
+      )}
+      {/* ── ADMIN CONSOLE DASHBOARD MODAL ──────────────────────────────── */}
+      {adminModalOpen && currentUser?.role === 'admin' && (
+        <div className="modal-overlay" onClick={() => setAdminModalOpen(false)}>
+          <div className="modal-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 840, width: '92vw' }}>
+            <div className="modal-header">
+              <span className="modal-title" style={{ color: '#f59e0b', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ShieldAlert size={18} /> Admin Control Center
+              </span>
+              <button className="modal-close" onClick={() => setAdminModalOpen(false)}><X size={14} /></button>
+            </div>
+
+            {/* Navigation Tabs */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16, borderBottom: '1px solid var(--border)', paddingBottom: 10 }}>
+              <button 
+                className="sidebar-footer-btn" 
+                style={{ background: adminTab === 'chats' ? 'var(--accent-primary)' : 'var(--bg-elevated)', color: adminTab === 'chats' ? '#fff' : 'var(--text-muted)' }}
+                onClick={() => setAdminTab('chats')}
+              >
+                <FileText size={13} /> User Chat Histories ({Object.keys(allUserChats).length})
+              </button>
+              <button 
+                className="sidebar-footer-btn" 
+                style={{ background: adminTab === 'users' ? 'var(--accent-primary)' : 'var(--bg-elevated)', color: adminTab === 'users' ? '#fff' : 'var(--text-muted)' }}
+                onClick={() => setAdminTab('users')}
+              >
+                <Users size={13} /> Registered Users ({allUsers.length})
+              </button>
+              <button 
+                className="sidebar-footer-btn" 
+                style={{ background: adminTab === 'analytics' ? 'var(--accent-primary)' : 'var(--bg-elevated)', color: adminTab === 'analytics' ? '#fff' : 'var(--text-muted)' }}
+                onClick={() => setAdminTab('analytics')}
+              >
+                <Activity size={13} /> System Analytics
+              </button>
+            </div>
+
+            {/* TAB 1: USER CHAT HISTORIES */}
+            {adminTab === 'chats' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 14, minHeight: 380, maxHeight: '65vh', overflow: 'hidden' }}>
+                {/* User List Sidebar */}
+                <div style={{ background: 'var(--bg-primary)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', padding: 8, overflowY: 'auto' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 8, textTransform: 'uppercase' }}>Select User</div>
+                  {allUsers.map(u => {
+                    const uChats = allUserChats[u.id] || [];
+                    const active = u.id === selectedAdminUserId;
+                    return (
+                      <div 
+                        key={u.id} 
+                        onClick={() => { setSelectedAdminUserId(u.id); setSelectedAdminChatId(null); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 'var(--r-xs)', cursor: 'pointer', background: active ? 'var(--accent-primary)' : 'transparent', color: active ? '#fff' : 'var(--text-primary)', marginBottom: 4 }}
+                      >
+                        <img src={u.avatar} alt="u" style={{ width: 22, height: 22, borderRadius: '50%' }} />
+                        <div style={{ flex: 1, overflow: 'hidden' }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>{u.name}</div>
+                          <div style={{ fontSize: 10, opacity: 0.7 }}>{uChats.length} conversations</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* User Conversations & Messages Content */}
+                <div style={{ display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', padding: 12, overflowY: 'auto' }}>
+                  {(() => {
+                    const activeUserObj = allUsers.find(u => u.id === selectedAdminUserId);
+                    const userChats = allUserChats[selectedAdminUserId] || [];
+                    const activeChat = userChats.find(c => c.id === selectedAdminChatId) || userChats[0];
+
+                    if (!userChats.length) {
+                      return <div style={{ color: 'var(--text-muted)', fontSize: 13, textAlign: 'center', marginTop: 40 }}>No chat history recorded for this user yet.</div>;
+                    }
+
+                    return (
+                      <div>
+                        {/* Conversation Selector Tabs */}
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12, borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
+                          {userChats.map(c => (
+                            <button 
+                              key={c.id} 
+                              onClick={() => setSelectedAdminChatId(c.id)}
+                              style={{ padding: '4px 10px', fontSize: 11, borderRadius: 14, border: '1px solid var(--border)', background: (activeChat && activeChat.id === c.id) ? 'var(--accent-primary)' : 'var(--bg-elevated)', color: (activeChat && activeChat.id === c.id) ? '#fff' : 'var(--text-secondary)', cursor: 'pointer' }}
+                            >
+                              {c.title || 'Untitled Session'} ({c.messages ? c.messages.length : 0})
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Selected Thread Messages */}
+                        {activeChat && activeChat.messages && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 280, overflowY: 'auto', paddingRight: 6 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-primary)', marginBottom: 4 }}>
+                              Thread: {activeChat.title}
+                            </div>
+                            {activeChat.messages.map((m, idx) => (
+                              <div key={idx} style={{ background: m.role === 'user' ? 'rgba(56, 189, 248, 0.1)' : 'var(--bg-elevated)', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
+                                <div style={{ fontSize: 10, fontWeight: 700, color: m.role === 'user' ? 'var(--accent-primary)' : 'var(--accent-teal)', marginBottom: 3, textTransform: 'uppercase' }}>
+                                  {m.role === 'user' ? (activeUserObj ? activeUserObj.name : 'User') : 'Nexus AI Response'}
+                                </div>
+                                <div style={{ fontSize: 12, color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                                  {m.content}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: REGISTERED USERS */}
+            {adminTab === 'users' && (
+              <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, color: 'var(--text-primary)' }}>
+                  <thead>
+                    <tr style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
+                      <th style={{ padding: '8px 12px' }}>User</th>
+                      <th style={{ padding: '8px 12px' }}>Email</th>
+                      <th style={{ padding: '8px 12px' }}>Role</th>
+                      <th style={{ padding: '8px 12px' }}>Joined</th>
+                      <th style={{ padding: '8px 12px' }}>Total Chats</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {allUsers.map(u => {
+                      const chatCount = (allUserChats[u.id] || []).length;
+                      return (
+                        <tr key={u.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                          <td style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <img src={u.avatar} alt="u" style={{ width: 24, height: 24, borderRadius: '50%' }} />
+                            <div>
+                              <div style={{ fontWeight: 600 }}>{u.name}</div>
+                              <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{u.jobTitle}</div>
+                            </div>
+                          </td>
+                          <td style={{ padding: '8px 12px', color: 'var(--text-secondary)' }}>{u.email}</td>
+                          <td style={{ padding: '8px 12px' }}>
+                            <span style={{ padding: '2px 6px', borderRadius: 4, fontSize: 10, fontWeight: 700, background: u.role === 'admin' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(56, 189, 248, 0.2)', color: u.role === 'admin' ? '#f59e0b' : 'var(--accent-primary)' }}>
+                              {u.role.toUpperCase()}
+                            </span>
+                          </td>
+                          <td style={{ padding: '8px 12px', color: 'var(--text-muted)' }}>{u.joinedDate}</td>
+                          <td style={{ padding: '8px 12px', fontWeight: 700 }}>{chatCount} chats</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* TAB 3: SYSTEM ANALYTICS */}
+            {adminTab === 'analytics' && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+                <div style={{ background: 'var(--bg-elevated)', padding: 16, borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Total Users Registered</div>
+                  <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent-primary)', marginTop: 4 }}>{allUsers.length}</div>
+                </div>
+                <div style={{ background: 'var(--bg-elevated)', padding: 16, borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Active Chat Threads</div>
+                  <div style={{ fontSize: 24, fontWeight: 800, color: 'var(--accent-teal)', marginTop: 4 }}>
+                    {Object.values(allUserChats).reduce((acc, curr) => acc + curr.length, 0)}
+                  </div>
+                </div>
+                <div style={{ background: 'var(--bg-elevated)', padding: 16, borderRadius: 'var(--r-sm)', border: '1px solid var(--border)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Backend Engine Status</div>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: serverOnline ? 'var(--success)' : 'var(--danger)', marginTop: 8 }}>
+                    {serverOnline ? '● Live & Operational' : '● Disconnected'}
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </div>
