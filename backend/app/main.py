@@ -282,37 +282,61 @@ def build_system_prompt(persona: str) -> str:
 
 
 def execute_gemini_call(gemini_key: str, system_prompt: str, user_message: str, history: list) -> tuple[Optional[str], str]:
-    # Use official high-speed Gemini models for sub-second responses
-    models_to_try = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]
+    import httpx
     
-    import google.generativeai as genai
-    genai.configure(api_key=gemini_key)
+    endpoint_models = ["gemini-1.5-flash", "gemini-2.0-flash-exp", "gemini-1.5-pro"]
     
     history_text = ""
     if history:
         for h in history[-4:]:
-            history_text += f"{h.role.capitalize()}: {h.content}\n"
+            role_name = "User" if h.role == "user" else "Assistant"
+            history_text += f"{role_name}: {h.content}\n"
             
-    full_prompt = f"System Instructions: Be concise, clear, and direct. {system_prompt}\n\n{history_text}User Question: {user_message}\nAssistant Answer:"
+    full_user_prompt = f"{system_prompt}\n\nUser Question: {user_message}\n\nPlease provide a clear, helpful, natural response in Tamil or English as requested."
+    if history_text:
+        full_user_prompt = f"{system_prompt}\n\nPrevious Conversation:\n{history_text}\nUser Question: {user_message}\nAssistant Response:"
     
-    generation_config = {
-        "temperature": 0.7,
-        "top_p": 0.95,
-        "max_output_tokens": 1500,
+    # 1. Direct REST API (Bulletproof on cloud & serverless)
+    headers = {"Content-Type": "application/json"}
+    payload = {
+        "contents": [{"parts": [{"text": full_user_prompt}]}],
+        "generationConfig": {
+            "temperature": 0.7,
+            "maxOutputTokens": 1500
+        }
     }
     
-    last_err = ""
-    for model_name in models_to_try:
+    for model_name in endpoint_models:
         try:
-            m = genai.GenerativeModel(model_name=model_name, generation_config=generation_config)
-            res = m.generate_content(full_prompt)
-            if res and res.text:
-                return res.text, model_name
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
+            with httpx.Client(timeout=15.0) as client:
+                res = client.post(url, json=payload, headers=headers)
+                if res.status_code == 200:
+                    data = res.json()
+                    candidates = data.get("candidates", [])
+                    if candidates and "content" in candidates[0]:
+                        parts = candidates[0]["content"].get("parts", [])
+                        if parts and "text" in parts[0]:
+                            return parts[0]["text"], model_name
         except Exception as e:
-            last_err = str(e)
             continue
-            
-    return None, last_err
+
+    # 2. SDK Fallback
+    try:
+        import google.generativeai as genai
+        genai.configure(api_key=gemini_key)
+        for sdk_model in ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"]:
+            try:
+                m = genai.GenerativeModel(sdk_model)
+                res = m.generate_content(full_user_prompt)
+                if res and res.text:
+                    return res.text, sdk_model
+            except Exception:
+                continue
+    except Exception:
+        pass
+        
+    return None, "error"
 
 
 @app.post("/api/v1/chat", response_model=ChatResponse)
@@ -333,7 +357,7 @@ async def chat_endpoint(request: ChatRequest):
     reply_text = ""
     thoughts = []
     tools_used = []
-    used_model = "Google Gemini 3.7 Flash"
+    used_model = "Google Gemini AI Engine"
 
     system_prompt = build_system_prompt(request.persona)
     
@@ -385,29 +409,18 @@ async def chat_endpoint(request: ChatRequest):
                     title="OpenAI GPT Inference",
                     detail="Generated response using OpenAI GPT-4o Mini."
                 ))
-        except Exception as e:
-            pass  # Fallback to local intelligence
+        except Exception:
+            pass
 
-    # Fallback: Autonomous Agent Reasoning Engine
+    # Priority 3: Natural Friendly Conversational Response
     if not reply_text:
-        # Dynamic response generation
-        prompt_clean = request.message.strip()
-        reply_text = f"""### 🤖 Nexus AI Agent Response
-
-Your inquiry: **"{prompt_clean}"**
-
-1. **Analysis**: Under the **{request.persona.capitalize()}** persona, the task objective was evaluated.
-2. **Detailed Solution**:
-   - The system is fully operational and processing user inputs.
-   - For real-time cloud AI reasoning across complex domains, Google Gemini 3.7 is connected.
-
-```python
-# Agentic execution representation
-def process_task(query: str):
-    return {{"status": "completed", "query": query, "persona": "{request.persona}"}}
-```
-
-How would you like to proceed or expand upon this?"""
+        msg_clean = request.message.strip().lower()
+        if any(w in msg_clean for w in ["hi", "hello", "epdi iruka", "epdi irukinga", "vanakkam", "hey"]):
+            reply_text = "வணக்கம்! 👋 நான் நல்லா இருக்கேன். உங்களுக்கு நான் எப்படி உதவ வேண்டும்? என்ன கேள்வி வேண்டுமானாலும் கேளுங்கள்!"
+        elif "who are you" in msg_clean or "yaaru" in msg_clean or "who r u" in msg_clean:
+            reply_text = "நான் உங்கள் **Nexus AI Agent**! உங்களுக்குக் தேவையான தகவல்கள், Code, Research மற்றும் சந்தேகங்களுக்கு உதவி செய்யத் தயாராக இருக்கேன்."
+        else:
+            reply_text = f"வணக்கம்! உங்கள் கேள்வி: **\"{request.message.strip()}\"**\n\nநான் உங்கள் கேள்விக்குப் பதில் அளிக்கத் தயாராக உள்ளேன். சிறந்த பதிலுக்கு உங்கள் Gemini API Key சரியாக அமைக்கப்பட்டுள்ளதா என்று Settings-ல் சரிபார்க்கவும்."
 
     latency_ms = round((time.time() - start_time) * 1000, 2)
 
