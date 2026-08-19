@@ -215,9 +215,13 @@ export default function App() {
 
     const userMsg = { role: 'user', content: message, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
     const history = currentSession ? [...currentSession.messages, userMsg] : [userMsg];
-    const title = currentSession?.messages.length === 0 ? (message.length > 30 ? message.slice(0, 30) + '…' : message) : currentSession?.title;
 
-    setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, title, messages: history } : s));
+    setSessions(prev => prev.map(s => {
+      if (s.id !== currentSessionId) return s;
+      const isDefault = !s.title || s.title === 'New Conversation' || s.title.startsWith('Conversation ');
+      const newTitle = isDefault ? (message.length > 32 ? message.slice(0, 32) + '…' : message) : s.title;
+      return { ...s, title: newTitle, messages: history };
+    }));
     setLoading(true);
     const t0 = Date.now();
 
@@ -237,7 +241,7 @@ export default function App() {
         latency_ms: data.latency_ms || ms,
         timestamp: data.timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
-      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...history, agentMsg] } : s));
+      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...s.messages, userMsg, agentMsg] } : s));
       setServerOnline(true);
     } catch (err) {
       const isDeployed = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
@@ -252,7 +256,7 @@ export default function App() {
         tools_used: [], 
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
       };
-      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...history, errMsg] } : s));
+      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...s.messages, userMsg, errMsg] } : s));
       setServerOnline(false);
     } finally { setLoading(false); }
   };
@@ -401,10 +405,17 @@ export default function App() {
             <input className="search-input" style={{ marginBottom: '8px' }} type="text" placeholder="Search..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
           )}
           {filteredSessions.map(s => (
-            <div key={s.id} className={`history-item ${s.id === currentSessionId ? 'active' : ''}`} onClick={() => setCurrentSessionId(s.id)}>
-              <FileText size={13} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
-              <span className="history-item-title">{s.title}</span>
-              <button className="history-delete" onClick={e => deleteSession(e, s.id)} title="Delete"><Trash2 size={12} /></button>
+            <div 
+              key={s.id} 
+              className={`history-item ${s.id === currentSessionId ? 'active' : ''}`} 
+              onClick={() => {
+                setCurrentSessionId(s.id);
+                if (window.innerWidth < 768) setSidebarOpen(false);
+              }}
+            >
+              <FileText size={13} style={{ flexShrink: 0, color: s.id === currentSessionId ? 'var(--accent-bright)' : 'var(--text-muted)' }} />
+              <span className="history-item-title" title={s.title}>{s.title || 'New Conversation'}</span>
+              <button className="history-delete" onClick={e => deleteSession(e, s.id)} title="Delete Conversation"><Trash2 size={12} /></button>
             </div>
           ))}
         </div>
@@ -429,9 +440,14 @@ export default function App() {
             <button className="topbar-menu-btn" onClick={() => setSidebarOpen(true)}><Menu size={17} /></button>
           )}
 
-          <div className="topbar-title">
-            <ActiveIcon size={15} style={{ display: 'inline', marginRight: 6, verticalAlign: 'middle', color: activePersona.color }} />
-            {activePersona.name}
+          <div className="topbar-title" style={{ display: 'flex', alignItems: 'center', gap: 10, overflow: 'hidden' }}>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '320px' }}>
+              {currentSession?.title || 'New Conversation'}
+            </span>
+            <span className="badge badge-gold" style={{ fontSize: 10.5, textTransform: 'uppercase', flexShrink: 0, padding: '2px 8px' }}>
+              <ActiveIcon size={11} style={{ marginRight: 4, verticalAlign: 'middle', color: activePersona.color }} />
+              {activePersona.name}
+            </span>
           </div>
 
           <div className="topbar-actions">
