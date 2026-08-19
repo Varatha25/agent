@@ -241,7 +241,7 @@ export default function App() {
         latency_ms: data.latency_ms || ms,
         timestamp: data.timestamp || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
-      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...s.messages, userMsg, agentMsg] } : s));
+      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, persona: activePersonaId, messages: [...history, agentMsg] } : s));
       setServerOnline(true);
     } catch (err) {
       const isDeployed = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
@@ -256,7 +256,7 @@ export default function App() {
         tools_used: [], 
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
       };
-      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: [...s.messages, userMsg, errMsg] } : s));
+      setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, persona: activePersonaId, messages: [...history, errMsg] } : s));
       setServerOnline(false);
     } finally { setLoading(false); }
   };
@@ -404,20 +404,29 @@ export default function App() {
           {sessions.length > 3 && (
             <input className="search-input" style={{ marginBottom: '8px' }} type="text" placeholder="Search..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
           )}
-          {filteredSessions.map(s => (
-            <div 
-              key={s.id} 
-              className={`history-item ${s.id === currentSessionId ? 'active' : ''}`} 
-              onClick={() => {
-                setCurrentSessionId(s.id);
-                if (window.innerWidth < 768) setSidebarOpen(false);
-              }}
-            >
-              <FileText size={13} style={{ flexShrink: 0, color: s.id === currentSessionId ? 'var(--accent-bright)' : 'var(--text-muted)' }} />
-              <span className="history-item-title" title={s.title}>{s.title || 'New Conversation'}</span>
-              <button className="history-delete" onClick={e => deleteSession(e, s.id)} title="Delete Conversation"><Trash2 size={12} /></button>
-            </div>
-          ))}
+          {filteredSessions.map(s => {
+            const msgCount = s.messages ? s.messages.length : 0;
+            return (
+              <div 
+                key={s.id} 
+                className={`history-item ${s.id === currentSessionId ? 'active' : ''}`} 
+                onClick={() => {
+                  setCurrentSessionId(s.id);
+                  if (s.persona) setActivePersonaId(s.persona);
+                  if (window.innerWidth < 768) setSidebarOpen(false);
+                }}
+              >
+                <FileText size={13} style={{ flexShrink: 0, color: s.id === currentSessionId ? 'var(--accent-primary)' : 'var(--text-muted)' }} />
+                <span className="history-item-title" title={s.title}>{s.title || 'New Conversation'}</span>
+                {msgCount > 0 && (
+                  <span style={{ fontSize: 10, color: 'var(--text-muted)', background: 'rgba(255,255,255,0.05)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
+                    {msgCount}
+                  </span>
+                )}
+                <button className="history-delete" onClick={e => deleteSession(e, s.id)} title="Delete Conversation"><Trash2 size={12} /></button>
+              </div>
+            );
+          })}
         </div>
 
         {/* Footer */}
