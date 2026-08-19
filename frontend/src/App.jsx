@@ -4,7 +4,7 @@ import {
   Palette, Terminal, Cpu, Sun, Moon, Trash2, Copy, Check,
   ChevronDown, ChevronUp, Sliders, ShieldCheck, Zap, Globe,
   Database, Brain, FileText, Menu, X, Settings, Key,
-  Eye, EyeOff, Volume2, VolumeX, Download
+  Eye, EyeOff, Volume2, VolumeX, Download, LogIn, LogOut, Edit3, Mail, Calendar, Shield
 } from 'lucide-react';
 
 const getApiBase = () => {
@@ -85,6 +85,29 @@ export default function App() {
   const [showKey, setShowKey] = useState(false);
   const [keySaved, setKeySaved] = useState(false);
   const [lastLatency, setLastLatency] = useState(null);
+  
+  // User Authentication & Profile State
+  const [currentUser, setCurrentUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexus_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch { return null; }
+  });
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [editProfileMode, setEditProfileMode] = useState(false);
+  const [authTab, setAuthTab] = useState('login');
+
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authError, setAuthError] = useState('');
+
+  const [editName, setEditName] = useState('');
+  const [editBio, setEditBio] = useState('');
+  const [editRole, setEditRole] = useState('');
+  const [editAvatar, setEditAvatar] = useState('');
+
   const [sessions, setSessions] = useState(() => {
     try { return JSON.parse(localStorage.getItem('nexus_sessions') || '[]'); } catch { return []; }
   });
@@ -176,6 +199,75 @@ export default function App() {
       setSessions(filtered);
       if (currentSessionId === id) setCurrentSessionId(filtered[0].id);
     }
+  };
+
+  const handleLoginSubmit = (e) => {
+    if (e) e.preventDefault();
+    if (!authEmail.trim()) { setAuthError('Please enter your email address'); return; }
+    const name = authName.trim() || authEmail.split('@')[0];
+    const capitalizedName = name.charAt(0).toUpperCase() + name.slice(1);
+    const userObj = {
+      id: Date.now().toString(),
+      name: capitalizedName,
+      email: authEmail.trim(),
+      role: 'AI Developer',
+      bio: 'Building and exploring autonomous AI agents with Nexus.',
+      avatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(name)}`,
+      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    };
+    setCurrentUser(userObj);
+    localStorage.setItem('nexus_user', JSON.stringify(userObj));
+    setAuthModalOpen(false);
+    setAuthError('');
+  };
+
+  const handleGuestLogin = () => {
+    const guestUser = {
+      id: 'guest_user',
+      name: 'Pro Developer',
+      email: 'member@nexus-ai.com',
+      role: 'Pro Member',
+      bio: 'Full-stack AI developer working with Nexus Agent.',
+      avatar: 'https://api.dicebear.com/7.x/bottts/svg?seed=ProDeveloper',
+      joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    };
+    setCurrentUser(guestUser);
+    localStorage.setItem('nexus_user', JSON.stringify(guestUser));
+    setAuthModalOpen(false);
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem('nexus_user');
+    setProfileModalOpen(false);
+  };
+
+  const handleSaveProfile = (e) => {
+    if (e) e.preventDefault();
+    if (!currentUser) return;
+    const updated = {
+      ...currentUser,
+      name: editName.trim() || currentUser.name,
+      bio: editBio.trim(),
+      role: editRole.trim() || currentUser.role,
+      avatar: editAvatar.trim() || currentUser.avatar
+    };
+    setCurrentUser(updated);
+    localStorage.setItem('nexus_user', JSON.stringify(updated));
+    setEditProfileMode(false);
+  };
+
+  const openProfileModal = () => {
+    if (!currentUser) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setEditName(currentUser.name || '');
+    setEditBio(currentUser.bio || '');
+    setEditRole(currentUser.role || '');
+    setEditAvatar(currentUser.avatar || '');
+    setEditProfileMode(false);
+    setProfileModalOpen(true);
   };
 
   const handleSaveApiKey = async () => {
@@ -431,6 +523,9 @@ export default function App() {
 
         {/* Footer */}
         <div className="sidebar-footer">
+          <button className="sidebar-footer-btn" onClick={openProfileModal}>
+            <User size={13} /> {currentUser ? currentUser.name : 'Profile'}
+          </button>
           <button className="sidebar-footer-btn" onClick={() => setToolsModalOpen(true)}>
             <Sliders size={13} /> Tools
           </button>
@@ -470,6 +565,20 @@ export default function App() {
                 <Zap size={11} /> {lastLatency}ms
               </div>
             )}
+
+            <button className="topbar-btn" onClick={openProfileModal} title="User Profile" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 'var(--r-full)', background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+              {currentUser ? (
+                <>
+                  <img src={currentUser.avatar} alt="User Avatar" style={{ width: 18, height: 18, borderRadius: '50%' }} />
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>{currentUser.name}</span>
+                </>
+              ) : (
+                <>
+                  <User size={13} />
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>Login</span>
+                </>
+              )}
+            </button>
 
             <button className="topbar-btn" onClick={exportChat} title="Export Chat"><Download size={14} /></button>
             <button className="topbar-btn" onClick={() => { setTempApiKey(apiKey); setSettingsModalOpen(true); }}><Key size={14} /></button>
@@ -722,6 +831,210 @@ export default function App() {
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── AUTHENTICATION MODAL ────────────────────────────────────── */}
+      {authModalOpen && (
+        <div className="modal-overlay" onClick={() => setAuthModalOpen(false)}>
+          <div className="modal-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <div className="modal-header">
+              <span className="modal-title">
+                <LogIn size={17} style={{ display: 'inline', marginRight: 8, verticalAlign: 'middle', color: 'var(--accent-primary)' }} />
+                {authTab === 'login' ? 'User Sign In' : 'Create Account'}
+              </span>
+              <button className="modal-close" onClick={() => setAuthModalOpen(false)}><X size={14} /></button>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, marginBottom: 18, background: 'var(--bg-elevated)', padding: 4, borderRadius: 'var(--r-sm)' }}>
+              <button 
+                type="button"
+                className="sidebar-footer-btn"
+                style={{ flex: 1, textAlign: 'center', justifyContent: 'center', background: authTab === 'login' ? 'var(--accent-primary)' : 'transparent', color: authTab === 'login' ? '#fff' : 'var(--text-muted)' }}
+                onClick={() => { setAuthTab('login'); setAuthError(''); }}
+              >
+                Sign In
+              </button>
+              <button 
+                type="button"
+                className="sidebar-footer-btn"
+                style={{ flex: 1, textAlign: 'center', justifyContent: 'center', background: authTab === 'signup' ? 'var(--accent-primary)' : 'transparent', color: authTab === 'signup' ? '#fff' : 'var(--text-muted)' }}
+                onClick={() => { setAuthTab('signup'); setAuthError(''); }}
+              >
+                Sign Up
+              </button>
+            </div>
+
+            <form onSubmit={handleLoginSubmit}>
+              {authTab === 'signup' && (
+                <div className="form-group">
+                  <label className="form-label">Full Name</label>
+                  <input 
+                    type="text" 
+                    className="form-input" 
+                    placeholder="e.g. Divya" 
+                    value={authName} 
+                    onChange={e => setAuthName(e.target.value)} 
+                    required 
+                  />
+                </div>
+              )}
+
+              <div className="form-group">
+                <label className="form-label">Email Address</label>
+                <input 
+                  type="email" 
+                  className="form-input" 
+                  placeholder="name@example.com" 
+                  value={authEmail} 
+                  onChange={e => setAuthEmail(e.target.value)} 
+                  required 
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Password</label>
+                <input 
+                  type="password" 
+                  className="form-input" 
+                  placeholder="••••••••" 
+                  value={authPassword} 
+                  onChange={e => setAuthPassword(e.target.value)} 
+                  required 
+                />
+              </div>
+
+              {authError && (
+                <div className="key-status err" style={{ marginBottom: 12 }}>
+                  <X size={14} /> {authError}
+                </div>
+              )}
+
+              <button type="submit" className="btn-primary" style={{ width: '100%', marginBottom: 12 }}>
+                {authTab === 'login' ? 'Sign In to Nexus AI' : 'Create Account'}
+              </button>
+            </form>
+
+            <div style={{ textAlign: 'center', margin: '12px 0 8px 0', fontSize: 12, color: 'var(--text-muted)' }}>OR</div>
+
+            <button 
+              type="button" 
+              className="sidebar-footer-btn" 
+              style={{ width: '100%', justifyContent: 'center', background: 'var(--bg-elevated)', border: '1px solid var(--border)', padding: '10px' }}
+              onClick={handleGuestLogin}
+            >
+              <Sparkles size={14} style={{ marginRight: 6, color: 'var(--accent-primary)' }} /> 1-Click Fast Guest Login
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── USER PROFILE MODAL ────────────────────────────────────────── */}
+      {profileModalOpen && currentUser && (
+        <div className="modal-overlay" onClick={() => setProfileModalOpen(false)}>
+          <div className="modal-panel" onClick={e => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <span className="modal-title">
+                <User size={17} style={{ display: 'inline', marginRight: 8, verticalAlign: 'middle', color: 'var(--accent-primary)' }} />
+                User Profile &amp; Account
+              </span>
+              <button className="modal-close" onClick={() => setProfileModalOpen(false)}><X size={14} /></button>
+            </div>
+
+            {!editProfileMode ? (
+              <div>
+                {/* Profile Overview */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 18, background: 'var(--bg-elevated)', padding: 14, borderRadius: 'var(--r-md)', border: '1px solid var(--border)' }}>
+                  <img src={currentUser.avatar} alt="Avatar" style={{ width: 54, height: 54, borderRadius: '50%', background: 'var(--bg-tertiary)', border: '2px solid var(--accent-primary)' }} />
+                  <div style={{ overflow: 'hidden' }}>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{currentUser.name}</div>
+                    <div style={{ fontSize: 12, color: 'var(--accent-primary)', fontWeight: 600 }}>{currentUser.role}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                      <Mail size={11} /> {currentUser.email}
+                    </div>
+                  </div>
+                </div>
+
+                {currentUser.bio && (
+                  <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', background: 'var(--bg-primary)', padding: 12, borderRadius: 'var(--r-sm)', marginBottom: 16, border: '1px solid var(--border-subtle)', lineHeight: 1.5 }}>
+                    "{currentUser.bio}"
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 18 }}>
+                  <div style={{ background: 'var(--bg-elevated)', padding: 10, borderRadius: 'var(--r-sm)', textAlign: 'center' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Saved Chats</div>
+                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--accent-primary)' }}>{sessions.length}</div>
+                  </div>
+                  <div style={{ background: 'var(--bg-elevated)', padding: 10, borderRadius: 'var(--r-sm)', textAlign: 'center' }}>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>Member Since</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{currentUser.joinedDate || 'Aug 2026'}</div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button className="btn-primary" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }} onClick={() => setEditProfileMode(true)}>
+                    <Edit3 size={14} /> Edit Profile
+                  </button>
+                  <button className="sidebar-footer-btn" style={{ background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', border: '1px solid rgba(239, 68, 68, 0.3)', padding: '8px 14px' }} onClick={handleLogout}>
+                    <LogOut size={14} /> Logout
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* Edit Profile Form */
+              <form onSubmit={handleSaveProfile}>
+                <div className="form-group">
+                  <label className="form-label">Full Name</label>
+                  <input 
+                    type="text" 
+                    className="form-input" 
+                    value={editName} 
+                    onChange={e => setEditName(e.target.value)} 
+                    required 
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Role / Job Title</label>
+                  <input 
+                    type="text" 
+                    className="form-input" 
+                    value={editRole} 
+                    onChange={e => setEditRole(e.target.value)} 
+                    placeholder="e.g. AI Engineer & Developer" 
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Bio Description</label>
+                  <textarea 
+                    className="form-input" 
+                    style={{ height: 64, resize: 'none' }}
+                    value={editBio} 
+                    onChange={e => setEditBio(e.target.value)} 
+                    placeholder="Brief intro about yourself..." 
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Avatar Seed / URL</label>
+                  <input 
+                    type="text" 
+                    className="form-input" 
+                    value={editAvatar} 
+                    onChange={e => setEditAvatar(e.target.value)} 
+                    placeholder="https://..." 
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
+                  <button type="submit" className="btn-primary" style={{ flex: 1 }}>Save Changes</button>
+                  <button type="button" className="sidebar-footer-btn" onClick={() => setEditProfileMode(false)}>Cancel</button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}
